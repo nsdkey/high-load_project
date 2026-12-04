@@ -1,0 +1,70 @@
+openapi: 3.1.0
+info: 
+  title: content-api
+  version: 1.0.0
+paths:
+  /accounts:
+    post:
+      operationId: registerAccount
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Credentials'}
+      responses:
+        '201':
+          description: Аккаунт создан
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        '400': {description: Неверный формат логина или пароля}
+        '409': {description: Логин уже занят}
+        '429': {description: Слишком много попыток}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+  /sessions:
+    post:
+      operationId: createSession
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Credentials'}
+      responses:
+        '200':
+          description: Вход выполнен
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+        '400': {description: Неверный формат логина или пароля}
+        '401': {description: Вход с этими учётными данными недоступен}
+        '429': {description: Слишком много попыток}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+components:
+  schemas:
+    Credentials:
+      type: object
+      additionalProperties: false
+      required:
+      - login
+      - password
+      properties:
+        login: {type: string, pattern: '^[a-z0-9_]{3,32}$'}
+        password: {type: string, minLength: 10, maxLength: 128, writeOnly: true}
+    Id:
+      type: object
+      required:
+      - id
+      properties:
+        id: {type: string, format: uuid}
+    Session:
+      type: object
+      required:
+      - token
+      - expiresIn
+      properties:
+        token: {type: string, description: JWT для заголовка Authorization Bearer}
+        expiresIn: {type: integer, const: 1800, description: Срок действия токена в секундах}

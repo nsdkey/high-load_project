@@ -1,0 +1,157 @@
+openapi: 3.1.0
+info:
+  title: content-api
+  version: 1.0.0
+security:
+- bearer: []
+paths:
+  /feed:
+    get:
+      operationId: publicPage
+      description: Публичные посты за последние 24 часа, до 20 на страницу. После полной страницы клиент запрашивает следующий номер. Неполная или пустая страница завершает прокрутку. Пересчёт рейтинга может изменить состав страниц между запросами.
+      x-scenarios:
+      - S1
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: Номер страницы, начиная с 1.
+        schema: {type: integer, format: int32, minimum: 1, maximum: 2147483647, default: 1}
+      responses:
+        '200':
+          description: Готово
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NumberedPage'}
+        '400': {description: Некорректный номер страницы}
+        '401': {description: Неверные учётные данные или токен}
+        '403': {description: Доступ запрещён или аккаунт заблокирован}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+  /posts/{postId}/photos/{photoId}:
+    get:
+      operationId: getPhoto
+      description: Доступ проверяется при каждом запросе. Ответ содержит Cache-Control private, no-store.
+      x-scenarios:
+      - S1
+      - S4
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: photoId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Готово
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
+        '400': {description: Неверные параметры запроса}
+        '401': {description: Неверные учётные данные или токен}
+        '403': {description: Доступ запрещён или аккаунт заблокирован}
+        '404': {description: Объект отсутствует или скрыт}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+  /friends/feed:
+    get:
+      operationId: friendsPage
+      description: Доступные посты подтверждённых друзей от новых к старым, до 20 на страницу. После полной страницы клиент запрашивает следующий номер. Неполная или пустая страница завершает прокрутку.
+      x-scenarios:
+      - S4
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: Номер страницы, начиная с 1.
+        schema: {type: integer, format: int32, minimum: 1, maximum: 2147483647, default: 1}
+      responses:
+        '200':
+          description: Готово
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NumberedPage'}
+        '400': {description: Некорректный номер страницы}
+        '401': {description: Неверные учётные данные или токен}
+        '403': {description: Доступ запрещён или аккаунт заблокирован}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+  /users/{userId}/posts:
+    get:
+      operationId: profilePage
+      description: Доступные посты автора от новых к старым, до 20 на страницу.
+      x-scenarios:
+      - S2
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: page
+        in: query
+        required: false
+        description: Номер страницы, начиная с 1.
+        schema: {type: integer, format: int32, minimum: 1, maximum: 2147483647, default: 1}
+      responses:
+        '200':
+          description: Готово
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NumberedPage'}
+        '400': {description: Некорректный ID пользователя или номер страницы}
+        '401': {description: Неверные учётные данные или токен}
+        '403': {description: Доступ запрещён или аккаунт заблокирован}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    Post:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - authorId
+      - createdAt
+      - text
+      - photos
+      - visibility
+      - liked
+      - likes
+      properties:
+        id: {type: string, format: uuid}
+        authorId: {type: string, format: uuid}
+        createdAt: {type: string, format: date-time}
+        text: {type: string}
+        photos:
+          type: array
+          items: {type: string, format: uuid}
+          maxItems: 10
+        visibility:
+          type: string
+          enum:
+          - public
+          - friends
+        liked:
+          type:
+          - boolean
+          - 'null'
+        likes:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+    NumberedPage:
+      type: object
+      additionalProperties: false
+      required: [page, posts]
+      properties:
+        page: {type: integer, format: int32, minimum: 1, maximum: 2147483647}
+        posts:
+          type: array
+          items: {$ref: '#/components/schemas/Post'}
+          maxItems: 20
