@@ -1,0 +1,68 @@
+openapi: 3.1.0
+info:
+  title: content-api
+  version: 1.0.0
+security:
+- bearer: []
+paths:
+  /moderation/posts/{postId}/hidden:
+    put:
+      operationId: setPostHidden
+      description: Снятие скрытия восстанавливает выдачу по правилам видимости автора.
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - hidden
+              properties:
+                hidden: {type: boolean}
+      responses:
+        '204':
+          description: Состояние сохранено
+        '400': {description: Неверный формат запроса}
+        '401': {description: Неверный или отсутствующий токен}
+        '403': {description: Недостаточно прав или аккаунт заблокирован}
+        '404': {description: Пост отсутствует или удалён}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+  /moderation/users/{userId}/blocked:
+    put:
+      operationId: setUserBlocked
+      description: Блокировка пользователя
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - blocked
+              properties:
+                blocked: {type: boolean}
+      responses:
+        '204':
+          description: Состояние сохранено
+        '400': {description: Неверный формат ID}
+        '401': {description: Неверный или отсутствующий токен}
+        '403': {description: Недостаточно прав или аккаунт модератора заблокирован}
+        '404': {description: Аккаунт пользователя отсутствует}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}
