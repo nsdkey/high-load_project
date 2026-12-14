@@ -1,0 +1,11 @@
+autoscaling:
+  enabled: false
+service:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  ports:
+    - name: https
+      port: 443
+resources:
+  requests: {cpu: 200m, memory: 256Mi}
+  limits: {cpu: 500m, memory: 512Mi}

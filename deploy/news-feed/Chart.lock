@@ -1,0 +1,18 @@
+dependencies:
+- name: news-feed-workload
+  repository: file://../news-feed-workload
+  version: 0.1.0
+- name: news-feed-workload
+  repository: file://../news-feed-workload
+  version: 0.1.0
+- name: news-feed-workload
+  repository: file://../news-feed-workload
+  version: 0.1.0
+- name: news-feed-workload
+  repository: file://../news-feed-workload
+  version: 0.1.0
+- name: news-feed-workload
+  repository: file://../news-feed-workload
+  version: 0.1.0
+digest: sha256:c5d2195dd79262edf6f734bbace2b5e83eba611eae4e3b29fcb8a5eaa0337a5c
+generated: "2026-12-14T23:15:42.799226115+03:00"

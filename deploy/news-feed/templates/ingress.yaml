@@ -1,0 +1,66 @@
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Release.Name }}
+  namespace: istio-ingress
+spec:
+  selector:
+    app: istio-ingress
+  servers:
+    - port:
+        number: 443
+        name: https
+        protocol: HTTPS
+      hosts:
+        - {{ printf "%s/%s" .Release.Namespace .Values.ingress.host | quote }}
+      tls:
+        mode: SIMPLE
+        credentialName: {{ .Values.ingress.tlsSecret }}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  hosts:
+    - {{ .Values.ingress.host | quote }}
+  gateways:
+    - {{ printf "istio-ingress/%s" .Release.Name | quote }}
+  http:
+    - match:
+        - uri: {exact: /feed}
+        - uri: {exact: /friends/feed}
+        - uri: {regex: '^/users/[^/]+/posts$'}
+        - uri: {regex: '^/posts/[^/]+/photos/[^/]+$'}
+      route:
+        - destination:
+            host: {{ printf "%s-feed-api.%s.svc.cluster.local" .Release.Name .Release.Namespace }}
+    - match:
+        - uri: {exact: /uploads}
+        - uri: {exact: /posts}
+        - uri: {prefix: /posts/}
+      route:
+        - destination:
+            host: {{ printf "%s-content-api.%s.svc.cluster.local" .Release.Name .Release.Namespace }}
+    - match:
+        - uri: {exact: /accounts}
+        - uri: {exact: /sessions}
+      route:
+        - destination:
+            host: {{ printf "%s-account-api.%s.svc.cluster.local" .Release.Name .Release.Namespace }}
+    - match:
+        - uri: {prefix: /moderation/}
+      route:
+        - destination:
+            host: {{ printf "%s-moderation-api.%s.svc.cluster.local" .Release.Name .Release.Namespace }}
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  mtls:
+    mode: STRICT

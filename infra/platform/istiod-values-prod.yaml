@@ -1,0 +1,11 @@
+replicaCount: 2
+resources:
+  requests: {cpu: 750m, memory: 1Gi}
+  limits: {cpu: "2", memory: 2Gi}
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: DoNotSchedule
+    nodeTaintsPolicy: Honor
+    labelSelector:
+      matchLabels: {app: istiod}
