@@ -18,6 +18,7 @@ prometheusOperator:
 prometheus:
   enabled: true
   prometheusSpec:
+    retention: 30d
     retentionSize: 80GB
     resources:
       requests: {cpu: 1500m, memory: 6Gi}

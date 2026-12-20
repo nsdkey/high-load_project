@@ -27,32 +27,40 @@ spec:
   gateways:
     - {{ printf "istio-ingress/%s" .Release.Name | quote }}
   http:
-    - match:
-        - uri: {exact: /feed}
-        - uri: {exact: /friends/feed}
-        - uri: {regex: '^/users/[^/]+/posts$'}
-        - uri: {regex: '^/posts/[^/]+/photos/[^/]+$'}
+    {{- range .Values.ingress.routes }}
+    - name: {{ .name }}
+      match:
+        - method: {exact: {{ .method }}}
+          uri: {{ .uri | toJson }}
+      timeout: {{ .timeout }}
+      retries:
+        attempts: {{ .attempts | default 0 }}
+        {{- if .attempts }}
+        perTryTimeout: {{ .perTryTimeout }}
+        retryOn: "503,504"
+        backoff: 5ms
+        {{- end }}
       route:
         - destination:
-            host: {{ printf "%s-feed-api.%s.svc.cluster.local" .Release.Name .Release.Namespace }}
-    - match:
-        - uri: {exact: /uploads}
-        - uri: {exact: /posts}
-        - uri: {prefix: /posts/}
-      route:
-        - destination:
-            host: {{ printf "%s-content-api.%s.svc.cluster.local" .Release.Name .Release.Namespace }}
-    - match:
-        - uri: {exact: /accounts}
-        - uri: {exact: /sessions}
-      route:
-        - destination:
-            host: {{ printf "%s-account-api.%s.svc.cluster.local" .Release.Name .Release.Namespace }}
-    - match:
-        - uri: {prefix: /moderation/}
-      route:
-        - destination:
-            host: {{ printf "%s-moderation-api.%s.svc.cluster.local" .Release.Name .Release.Namespace }}
+            host: {{ printf "%s-%s.%s.svc.cluster.local" $.Release.Name .service $.Release.Namespace }}
+    {{- end }}
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: {{ .Release.Name }}-feed-api
+spec:
+  host: {{ printf "%s-feed-api.%s.svc.cluster.local" .Release.Name .Release.Namespace }}
+  trafficPolicy:
+    loadBalancer:
+      simple: LEAST_REQUEST
+    connectionPool:
+      tcp:
+        maxConnections: 1024
+    outlierDetection:
+      consecutive5xxErrors: 5
+      baseEjectionTime: 30s
+      maxEjectionPercent: 25
 ---
 apiVersion: security.istio.io/v1
 kind: PeerAuthentication
@@ -64,3 +72,6 @@ spec:
       app.kubernetes.io/instance: {{ .Release.Name | quote }}
   mtls:
     mode: STRICT
+  portLevelMtls:
+    "9090":
+      mode: DISABLE

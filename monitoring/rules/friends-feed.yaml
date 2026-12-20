@@ -1,0 +1,49 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: news-feed-friends
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: friends-feed
+      interval: 5m
+      rules:
+        - record: s4:requests:rate5m
+          expr: |
+            sum(rate(istio_requests_total{namespace="istio-ingress",reporter="source",scenario="S4"}[5m]))
+        - record: s4:success:rate5m
+          expr: |
+            sum(rate(istio_requests_total{namespace="istio-ingress",reporter="source",scenario="S4",response_code="200"}[5m]))
+            or vector(0)
+        - record: s4:fast_success:rate5m
+          expr: |
+            sum(rate(istio_request_duration_milliseconds_bucket{namespace="istio-ingress",reporter="source",scenario="S4",response_code="200",le="500"}[5m]))
+            or vector(0)
+
+        - record: s4:availability:ratio30d
+          expr: |
+            sum_over_time(s4:success:rate5m[30d]) / sum_over_time(s4:requests:rate5m[30d])
+        - record: s4:latency:ratio30d
+          expr: |
+            sum_over_time(s4:fast_success:rate5m[30d]) / sum_over_time(s4:requests:rate5m[30d])
+
+        - alert: FriendsFeedAvailabilityFastBurn
+          expr: |
+            (1 - sum_over_time(s4:success:rate5m[1h]) / sum_over_time(s4:requests:rate5m[1h]) > 14.4 * 0.001)
+            and
+            (1 - s4:success:rate5m / s4:requests:rate5m > 14.4 * 0.001)
+          labels:
+            severity: page
+          annotations:
+            summary: "S4, лента друзей. Доля ответов без HTTP 200 выше 1,44% за час и за 5 минут."
+        - alert: FriendsFeedLatencyFastBurn
+          expr: |
+            (1 - sum_over_time(s4:fast_success:rate5m[1h]) / sum_over_time(s4:requests:rate5m[1h]) > 14.4 * 0.01)
+            and
+            (1 - s4:fast_success:rate5m / s4:requests:rate5m > 14.4 * 0.01)
+          labels:
+            severity: page
+          annotations:
+            summary: "S4, лента друзей. Более 14,4% запросов не получили HTTP 200 за 500 мс в обоих окнах (1 ч и 5 мин)."

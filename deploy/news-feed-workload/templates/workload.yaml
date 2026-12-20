@@ -21,6 +21,7 @@ spec:
         {{- $selector | nindent 8 }}
         sidecar.istio.io/inject: "true"
       annotations:
+        prometheus.istio.io/merge-metrics: "false"
         sidecar.istio.io/nativeSidecar: "true"
         sidecar.istio.io/rewriteAppHTTPProbers: "true"
         {{- with .Values.proxy }}
@@ -51,6 +52,8 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            - name: metrics
+              containerPort: 9090
           envFrom:
             - secretRef:
                 name: {{ $resourceName }}-config

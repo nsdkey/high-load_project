@@ -5,6 +5,20 @@ global:
 ingress:
   host: feed-dev.example.com
   tlsSecret: news-feed-dev-tls
+  routes:
+    - {name: public-page, service: feed-api, method: GET, uri: {exact: /feed}, attempts: 1, timeout: 135ms, perTryTimeout: 65ms}
+    - {name: get-photo, service: feed-api, method: GET, uri: {regex: '^/posts/[^/]+/photos/[^/]+$'}, attempts: 1, timeout: 135ms, perTryTimeout: 65ms}
+    - {name: friends-page, service: feed-api, method: GET, uri: {exact: /friends/feed}, attempts: 1, timeout: 235ms, perTryTimeout: 115ms}
+    - {name: profile-page, service: feed-api, method: GET, uri: {regex: '^/users/[^/]+/posts$'}, attempts: 1, timeout: 235ms, perTryTimeout: 115ms}
+    - {name: upload-photo, service: content-api, method: POST, uri: {exact: /uploads}, attempts: 0, timeout: 2950ms}
+    - {name: publish-post, service: content-api, method: POST, uri: {exact: /posts}, attempts: 0, timeout: 780ms}
+    - {name: set-like, service: content-api, method: PUT, uri: {regex: '^/posts/[^/]+/like$'}, attempts: 1, timeout: 135ms, perTryTimeout: 65ms}
+    - {name: edit-post, service: content-api, method: PUT, uri: {regex: '^/posts/[^/]+$'}, attempts: 1, timeout: 235ms, perTryTimeout: 115ms}
+    - {name: delete-post, service: content-api, method: DELETE, uri: {regex: '^/posts/[^/]+$'}, attempts: 1, timeout: 235ms, perTryTimeout: 115ms}
+    - {name: register-account, service: account-api, method: POST, uri: {exact: /accounts}, attempts: 0, timeout: 780ms}
+    - {name: create-session, service: account-api, method: POST, uri: {exact: /sessions}, attempts: 0, timeout: 780ms}
+    - {name: set-post-hidden, service: moderation-api, method: PUT, uri: {regex: '^/moderation/posts/[^/]+/hidden$'}, attempts: 1, timeout: 235ms, perTryTimeout: 115ms}
+    - {name: set-user-blocked, service: moderation-api, method: PUT, uri: {regex: '^/moderation/users/[^/]+/blocked$'}, attempts: 1, timeout: 235ms, perTryTimeout: 115ms}
 
 feed-api:
   resources:
