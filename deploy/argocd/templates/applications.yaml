@@ -1,0 +1,97 @@
+{{- $repo := .Values.repoURL }}
+{{- range $env, $server := .Values.environments }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: news-feed-{{ $env }}
+  namespace: argocd
+spec:
+  sourceRepos: [{{ $repo | quote }}]
+  destinations:
+    - {server: {{ $server | quote }}, namespace: news-feed}
+    - {server: {{ $server | quote }}, namespace: istio-ingress}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: apps, kind: Deployment}
+    - {group: "", kind: Service}
+    {{- if eq $env "prod" }}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}
+    {{- end }}
+    - {group: networking.istio.io, kind: Gateway}
+    - {group: networking.istio.io, kind: VirtualService}
+    - {group: networking.istio.io, kind: DestinationRule}
+    - {group: security.istio.io, kind: PeerAuthentication}
+    - {group: telemetry.istio.io, kind: Telemetry}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: news-feed-{{ $env }}
+  namespace: argocd
+spec:
+  project: news-feed-{{ $env }}
+  source:
+    repoURL: {{ $repo | quote }}
+    targetRevision: HEAD
+    path: deploy/news-feed
+    helm:
+      releaseName: news-feed
+      valueFiles: [values-{{ $env }}.yaml]
+  destination:
+    server: {{ $server | quote }}
+    namespace: news-feed
+  {{- if eq $env "prod" }}
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: news-feed-feed-api
+      namespace: news-feed
+      jsonPointers: [/spec/replicas]
+  syncPolicy:
+    syncOptions: [RespectIgnoreDifferences=true]
+  {{- else }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+  {{- end }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: news-feed-monitoring-{{ $env }}
+  namespace: argocd
+spec:
+  sourceRepos: [{{ $repo | quote }}]
+  destinations:
+    - {server: {{ $server | quote }}, namespace: monitoring}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: monitoring.coreos.com, kind: PodMonitor}
+    - {group: monitoring.coreos.com, kind: PrometheusRule}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: news-feed-monitoring-{{ $env }}
+  namespace: argocd
+spec:
+  project: news-feed-monitoring-{{ $env }}
+  source:
+    repoURL: {{ $repo | quote }}
+    targetRevision: HEAD
+    path: monitoring
+    directory:
+      recurse: true
+  destination:
+    server: {{ $server | quote }}
+    namespace: monitoring
+  {{- if eq $env "dev" }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+  {{- end }}
+{{- end }}

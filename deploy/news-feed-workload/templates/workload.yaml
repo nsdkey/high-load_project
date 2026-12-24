@@ -1,0 +1,116 @@
+{{- $resourceName := printf "%s-%s" .Release.Name .Chart.Name }}
+{{- $selector := dict "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/name" .Chart.Name | toYaml }}
+{{- $global := .Values.global | default dict }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $resourceName }}
+spec:
+  {{- if not .Values.autoscaling }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels: {{- $selector | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- $selector | nindent 8 }}
+        sidecar.istio.io/inject: "true"
+      annotations:
+        prometheus.istio.io/merge-metrics: "false"
+        sidecar.istio.io/nativeSidecar: "true"
+        sidecar.istio.io/rewriteAppHTTPProbers: "true"
+        {{- with .Values.proxy }}
+        sidecar.istio.io/proxyCPU: {{ .cpu | quote }}
+        sidecar.istio.io/proxyCPULimit: {{ .cpuLimit | quote }}
+        sidecar.istio.io/proxyMemory: {{ .memory | quote }}
+        sidecar.istio.io/proxyMemoryLimit: {{ .memoryLimit | quote }}
+        {{- end }}
+    spec:
+      terminationGracePeriodSeconds: 45
+      {{- if $global.highAvailability }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels: {{- $selector | nindent 14 }}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels: {{- $selector | nindent 14 }}
+      {{- end }}
+      containers:
+        - name: app
+          image: {{ printf "%s/%s:%s" ($global.registry | default "registry.example.com/news-feed") .Chart.Name ($global.imageTag | default "0.1.0") | quote }}
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9090
+          envFrom:
+            - secretRef:
+                name: {{ $resourceName }}-config
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+{{- if .Values.http }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $resourceName }}
+spec:
+  selector: {{- $selector | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- end }}
+{{- with .Values.autoscaling }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $resourceName }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $resourceName }}
+  minReplicas: {{ .minReplicas }}
+  maxReplicas: {{ .maxReplicas }}
+  metrics:
+    - type: ContainerResource
+      containerResource:
+        name: cpu
+        container: app
+        target:
+          type: Utilization
+          averageUtilization: {{ .targetCPU }}
+{{- end }}
+{{- if $global.highAvailability }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $resourceName }}
+spec:
+  maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels: {{- $selector | nindent 6 }}
+{{- end }}

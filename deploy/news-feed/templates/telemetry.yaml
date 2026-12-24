@@ -1,0 +1,23 @@
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: {{ .Release.Name }}-gateway
+  namespace: istio-ingress
+spec:
+  selector:
+    matchLabels:
+      app: istio-ingress
+  metrics:
+    - providers:
+        - name: prometheus
+      overrides:
+        - match:
+            metric: REQUEST_COUNT
+          tagOverrides:
+            scenario:
+              value: "request.method == 'GET' && request.url_path == '/friends/feed' ? 'S4' : 'other'"
+        - match:
+            metric: REQUEST_DURATION
+          tagOverrides:
+            scenario:
+              value: "request.method == 'GET' && request.url_path == '/friends/feed' ? 'S4' : 'other'"

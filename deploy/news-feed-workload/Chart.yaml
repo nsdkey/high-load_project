@@ -1,0 +1,6 @@
+apiVersion: v2
+name: news-feed-workload
+description: Shared deployment templates for a news feed API or worker
+type: application
+version: 0.1.0
+kubeVersion: ">=1.34.0-0"

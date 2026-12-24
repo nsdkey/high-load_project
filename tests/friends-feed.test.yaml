@@ -1,0 +1,37 @@
+rule_files:
+  - friends-feed.rules.yaml
+evaluation_interval: 5m
+
+tests:
+  - name: S4 — первые 15 суток все ответы быстрые, следующие 15 суток все медленные
+    interval: 30s
+    input_series:
+      - series: 'istio_requests_total{namespace="istio-ingress",reporter="source",scenario="S4",response_code="200"}'
+        values: '0+3000x86400'
+      - series: 'istio_request_duration_milliseconds_bucket{namespace="istio-ingress",reporter="source",scenario="S4",response_code="200",le="500.0"}'
+        values: '0+3000x43200 129600000+0x43199'
+    promql_expr_test:
+      - expr: s4:fast_success:rate5m
+        eval_time: 15d
+        exp_samples:
+          - labels: 's4:fast_success:rate5m{}'
+            value: 100
+      - expr: s4:latency:ratio30d
+        eval_time: 30d
+        exp_samples:
+          - labels: 's4:latency:ratio30d{}'
+            value: 0.5
+    alert_rule_test:
+      - alertname: FriendsFeedLatencyFastBurn
+        eval_time: 15d
+        exp_alerts: []
+      - alertname: FriendsFeedLatencyFastBurn
+        eval_time: 15d5m
+        exp_alerts: []
+      - alertname: FriendsFeedLatencyFastBurn
+        eval_time: 15d10m
+        exp_alerts:
+          - exp_labels:
+              severity: page
+            exp_annotations:
+              summary: "S4, лента друзей. Более 14,4% запросов не получили HTTP 200 за 500 мс в обоих окнах (1 ч и 5 мин)."

@@ -1,0 +1,27 @@
+apiVersion: v2
+name: news-feed
+description: News feed APIs and ranking worker
+type: application
+version: 0.1.0
+kubeVersion: ">=1.34.0-0"
+dependencies:
+  - name: news-feed-workload
+    alias: feed-api
+    version: 0.1.0
+    repository: file://../news-feed-workload
+  - name: news-feed-workload
+    alias: content-api
+    version: 0.1.0
+    repository: file://../news-feed-workload
+  - name: news-feed-workload
+    alias: account-api
+    version: 0.1.0
+    repository: file://../news-feed-workload
+  - name: news-feed-workload
+    alias: moderation-api
+    version: 0.1.0
+    repository: file://../news-feed-workload
+  - name: news-feed-workload
+    alias: feed-worker
+    version: 0.1.0
+    repository: file://../news-feed-workload

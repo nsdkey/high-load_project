@@ -1,0 +1,21 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: news-feed-applications
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [news-feed]
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: news-feed
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [feed-api, content-api, account-api, moderation-api, feed-worker]
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s

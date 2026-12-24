@@ -1,0 +1,4 @@
+repoURL: git@github.com:nsdkey/high-load_project.git
+environments:
+  dev: https://news-feed-dev.example.com
+  prod: https://news-feed-prod.example.com

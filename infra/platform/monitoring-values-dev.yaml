@@ -1,0 +1,31 @@
+crds:
+  enabled: true
+grafana:
+  enabled: false
+alertmanager:
+  enabled: false
+nodeExporter:
+  enabled: false
+kubeStateMetrics:
+  enabled: false
+prometheusOperator:
+  enabled: true
+  resources:
+    requests: {cpu: 80m, memory: 128Mi}
+  prometheusConfigReloader:
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+prometheus:
+  enabled: true
+  prometheusSpec:
+    retentionSize: 8GB
+    resources:
+      requests: {cpu: 300m, memory: 512Mi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: yc-network-ssd
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 10Gi
