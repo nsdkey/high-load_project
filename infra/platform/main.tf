@@ -1,5 +1,6 @@
 terraform {
   required_version = ">= 1.10, < 2.0"
+  backend "s3" {}
 
   required_providers {
     helm = {
@@ -22,6 +23,11 @@ variable "kube_context" {
   type = string
 }
 
+variable "ingress_ip" {
+  description = "Public ingress_ip output of the cloud configuration for this environment."
+  type        = string
+}
+
 provider "helm" {
   kubernetes = {
     config_path    = pathexpand("~/.kube/config")
@@ -30,7 +36,7 @@ provider "helm" {
 }
 
 locals {
-  istio_repository = "https://istio-release.storage.googleapis.com/charts"
+  istio_repository = "https://blob.istio.io/istio-release/charts"
   istio_version    = "1.32.1"
   istiod_files = var.environment == "prod" ? [
     "istiod-values.yaml", "istiod-values-prod.yaml"
@@ -67,6 +73,11 @@ resource "helm_release" "istio_ingress" {
   create_namespace = true
   timeout          = 900
   values           = [for file_name in local.gateway_files : file("${path.module}/${file_name}")]
+  set = [{
+    name  = "service.loadBalancerIP"
+    value = var.ingress_ip
+    type  = "string"
+  }]
 
   depends_on = [helm_release.istiod]
 }

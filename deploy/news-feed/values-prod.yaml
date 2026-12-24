@@ -10,13 +10,13 @@ feed-api:
     maxReplicas: 224
     targetCPU: 70
   resources:
-    requests: {cpu: "2", memory: 1Gi}
-    limits: {cpu: "3", memory: 2Gi}
+    requests: {cpu: 3500m, memory: 1Gi}
+    limits: {cpu: "5", memory: 2Gi}
   proxy:
-    cpu: 500m
-    cpuLimit: "2"
-    memory: 256Mi
-    memoryLimit: 512Mi
+    cpu: 1500m
+    cpuLimit: "3"
+    memory: 512Mi
+    memoryLimit: 1Gi
 content-api:
   replicas: 6
   resources:

@@ -9,11 +9,11 @@ Deployment_Node(region, "ru-central1", "Регион Yandex Cloud") {
   Deployment_Node(nlb, "Network Load Balancer", "Управляемый балансировщик", "Публичный TCP 443")
 
   Deployment_Node(cluster, "Kubernetes prod") {
-    Deployment_Node(control_plane, "Региональный control plane", "Управляемый Kubernetes API")
+    Deployment_Node(control_plane, "Региональный control plane", "Управляемый Kubernetes API", "ru-central1-a, b, d")
 
     Deployment_Node(zone, "Две одинаковые зоны", "ru-central1-a и ru-central1-d", "Числа внутри указаны на одну зону в штатном режиме") {
-      Deployment_Node(workers, "38 рабочих узлов на зону", "Compute Cloud standard-v3", "24 vCPU, 48 ГиБ RAM на узел") {
-        Container(gateway, "istio-ingress × 84", "Envoy", "Принимает HTTPS и направляет запросы в API")
+      Deployment_Node(workers, "96 рабочих узлов на зону", "Compute Cloud standard-v3", "24 vCPU, 48 ГиБ RAM, SSD 50 ГиБ на узел") {
+        Container(gateway, "istio-ingress × 96", "Envoy", "Принимает HTTPS и направляет запросы в API")
         Container(feed, "feed-api × 96-112", "Go + Istio", "Ленты, профиль и выдача фото")
         Container(content, "content-api × 3", "Go + Istio", "Публикации, загрузка фото и лайки")
         Container(account, "account-api × 2", "Go + Istio", "Регистрация и вход")
@@ -28,18 +28,23 @@ Deployment_Node(region, "ru-central1", "Регион Yandex Cloud") {
   }
 
   Deployment_Node(pg_service, "Managed PostgreSQL", "Управляемый сервис Yandex Cloud") {
-    ContainerDb(pg, "База данных ленты", "PostgreSQL", "Посты, друзья, аккаунты, лайки и рейтинг")
+    ContainerDb(pg, "База данных ленты", "PostgreSQL 16", "Мастер и две реплики в a, b и d, по 3072 ГиБ SSD")
   }
   Deployment_Node(cache_service, "Managed Valkey", "Управляемый сервис Yandex Cloud") {
-    ContainerDb(cache, "Кэш ленты", "Redis-совместимый Valkey", "ID постов в ленте")
+    ContainerDb(cache, "Кэш ленты", "Valkey 8.0", "ID постов, два хоста в a и d, по 8 ГиБ RAM и 16 ГиБ SSD")
   }
   Deployment_Node(media_service, "Object Storage", "Управляемый сервис Yandex Cloud") {
-    ContainerDb(media, "Закрытый бакет Media", "S3", "Исходные JPEG")
+    ContainerDb(media, "Закрытый бакет Media", "S3 STANDARD", "40 ТБ логически, три зональные копии JPEG")
   }
 }
 
+Deployment_Node(archive_site, "Резервная площадка в другом городе РФ", "Внешний архив, требование ДЗ1") {
+  ContainerDb(archive, "Суточные копии PostgreSQL", "Зашифрованный архив", "30 дней, только для восстановления")
+}
+
+Rel(pg, archive, "Требуется ежедневный экспорт")
 Rel(client, nlb, "Открывает API", "HTTPS")
-Rel(nlb, gateway, "Передаёт трафик")
+Rel(nlb, gateway, "Передаёт трафик", "TCP 443 → 30443")
 Rel(istiod, gateway, "Передаёт конфигурацию")
 Rel(gateway, feed, "Ленты, профиль, фото")
 Rel(gateway, content, "Публикации, фото, лайки")

@@ -1,7 +1,7 @@
-replicaCount: 168
+replicaCount: 192
 resources:
-  requests: {cpu: 1500m, memory: 768Mi}
-  limits: {cpu: "3", memory: 1536Mi}
+  requests: {cpu: "3", memory: 768Mi}
+  limits: {cpu: "5", memory: 1536Mi}
 podDisruptionBudget:
   maxUnavailable: 1
 topologySpreadConstraints:
@@ -13,6 +13,7 @@ topologySpreadConstraints:
       matchLabels: {app: istio-ingress}
   - maxSkew: 1
     topologyKey: kubernetes.io/hostname
-    whenUnsatisfiable: ScheduleAnyway
+    whenUnsatisfiable: DoNotSchedule
+    nodeTaintsPolicy: Honor
     labelSelector:
       matchLabels: {app: istio-ingress}

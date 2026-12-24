@@ -41,7 +41,8 @@ spec:
             matchLabels: {{- $selector | nindent 14 }}
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
           labelSelector:
             matchLabels: {{- $selector | nindent 14 }}
       {{- end }}
