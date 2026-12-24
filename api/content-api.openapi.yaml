@@ -1,0 +1,167 @@
+openapi: 3.1.0
+info:
+  title: content-api
+  version: 1.0.0
+security:
+- bearer: []
+paths:
+  /uploads:
+    post:
+      operationId: uploadPhoto
+      x-scenarios:
+      - S2
+      description: Сервер сохраняет JPEG и возвращает его ID. Лимит файла — 10 000 000 байт. Повторный запрос может создать новую запись загрузки.
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema: {type: string, format: binary}
+      responses:
+        '201':
+          description: Создано
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        '400': {description: Неверные данные запроса}
+        '401': {description: Неверные учётные данные или токен}
+        '403': {description: Доступ запрещён или аккаунт заблокирован}
+        '413': {description: Фото больше 10 МБ}
+        '415': {description: Ожидается JPEG}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+  /posts:
+    post:
+      operationId: publishPost
+      x-scenarios:
+      - S2
+      description: Сервер создаёт пост и возвращает его ID. В photos передаются ID уже загруженных фото. Повторный запрос может создать ещё один пост.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PostInput'}
+      responses:
+        '201':
+          description: Создано
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        '400': {description: Неверные данные запроса}
+        '401': {description: Неверные учётные данные или токен}
+        '403': {description: Доступ запрещён или аккаунт заблокирован}
+        '404': {description: Фото отсутствует или недоступно автору}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+  /posts/{postId}:
+    parameters:
+    - name: postId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    put:
+      operationId: editPost
+      x-scenarios:
+      - S2
+      description: Автор заменяет текст, список своих фото и видимость. Время публикации и решение модератора сохраняются.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PostInput'}
+      responses:
+        '204':
+          description: Изменения сохранены
+        '400': {description: Неверные данные запроса}
+        '401': {description: Неверный или отсутствующий токен}
+        '403': {description: Аккаунт заблокирован}
+        '404': {description: Пост или фото недоступны этому автору}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+    delete:
+      operationId: deletePost
+      x-scenarios:
+      - S2
+      description: Автор удаляет пост. Повторное удаление собственного поста также возвращает 204.
+      responses:
+        '204':
+          description: Пост удалён
+        '400': {description: Неверный формат ID}
+        '401': {description: Неверный или отсутствующий токен}
+        '403': {description: Аккаунт заблокирован}
+        '404': {description: Пост отсутствует или принадлежит другому автору}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+  /posts/{postId}/like:
+    put:
+      operationId: setLike
+      x-scenarios:
+      - S3
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - liked
+              properties:
+                liked: {type: boolean}
+      responses:
+        '200':
+          description: Готово
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - liked
+                properties:
+                  liked: {type: boolean}
+        '400': {description: Неверные параметры запроса}
+        '401': {description: Неверные учётные данные или токен}
+        '403': {description: Доступ запрещён или аккаунт заблокирован}
+        '404': {description: Объект отсутствует или скрыт}
+        '503': {description: Временная недоступность}
+        '504': {description: Истёк срок ожидания}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    Id:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      properties:
+        id: {type: string, format: uuid}
+    PostInput:
+      type: object
+      additionalProperties: false
+      required:
+      - text
+      - photos
+      - visibility
+      properties:
+        text: {type: string, maxLength: 5000}
+        photos:
+          type: array
+          items: {type: string, format: uuid}
+          maxItems: 10
+          uniqueItems: true
+        visibility:
+          type: string
+          enum:
+          - public
+          - friends
+      anyOf:
+      - properties:
+          text: {minLength: 1}
+      - properties:
+          photos: {minItems: 1}
