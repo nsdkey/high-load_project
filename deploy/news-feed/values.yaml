@@ -1,0 +1,21 @@
+global:
+  registry: registry.example.com/news-feed
+  imageTag: "0.1.0"
+  highAvailability: false
+ingress:
+  host: feed-dev.example.com
+  tlsSecret: news-feed-dev-tls
+
+feed-api:
+  resources:
+    requests: {cpu: 200m, memory: 256Mi}
+content-api:
+  resources:
+    requests: {cpu: 150m}
+moderation-api:
+  resources:
+    limits: {cpu: 250m, memory: 256Mi}
+feed-worker:
+  http: false
+  resources:
+    limits: {memory: 256Mi}
