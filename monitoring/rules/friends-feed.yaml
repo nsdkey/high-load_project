@@ -19,7 +19,7 @@ spec:
             or vector(0)
         - record: s4:fast_success:rate5m
           expr: |
-            sum(rate(istio_request_duration_milliseconds_bucket{namespace="istio-ingress",reporter="source",scenario="S4",response_code="200",le="500"}[5m]))
+            sum(rate(istio_request_duration_milliseconds_bucket{namespace="istio-ingress",reporter="source",scenario="S4",response_code="200",le="500.0"}[5m]))
             or vector(0)
 
         - record: s4:availability:ratio30d

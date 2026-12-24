@@ -23,9 +23,27 @@
 | 11b | setUserBlocked, да | 235 / 115 / 2 / 5 | news-feed / set-user-blocked | 235ms | 1, 115ms, `503,504`, 5ms |
 
 **Повторы без дублирования.** В [BUDGET ДЗ2](2-architecture.md#budget) для части операций
-заложены повторы и у клиента, и у шлюза. В ДЗ4 для связей 9a-9m принимаем одну попытку
-со стороны пользовательского клиента без автоматических повторов. Только Istio на шлюзе
+заложены повторы и у клиента, и у шлюза. Для связей 9a–9m таймаут задаётся в HTTP-клиенте
+пользователя. В ДЗ4 принимаем одну попытку без автоматических повторов. Только Istio на шлюзе
 может один раз повторить вызов API при HTTP 503 или 504, если это разрешено в MAPPING.
+
+**Связи вне mesh.** Таймауты и повторы задаёт вызывающий сервис по
+[BUDGET](2-architecture.md#budget) и [CONTRACTS](2-architecture.md#contracts).
+[Общий чарт](../deploy/news-feed-workload/templates/workload.yaml) передаёт настройки
+через `envFrom.secretRef` из `news-feed-<сервис>-config`. Содержимое этих Secret и код
+клиентов в репозитории отсутствуют. Ниже указаны требования к настройкам клиентов.
+
+- **PostgreSQL** — 3a–3e (feed-api), 4a–4f (content-api), 12a, 12b (account-api),
+  13a, 13b (moderation-api) и 8 (feed-worker). Таймаут запроса задаётся в драйвере,
+  число попыток и пауза — в коде вызова транзакции. Для идемпотентных операций допустим
+  один повтор при `40001`, `40P01` или `08xxx`. Для 4b, 4c и 12a — одна попытка.
+  Для 8 — одна попытка на 14 с, следующая возможна только в новом периоде.
+- **Redis (Valkey)** — 5a (GET) и 5b (SET NX). В клиенте Redis у feed-api задаются
+  таймаут команды 2 мс и один повтор при таймауте после паузы 1 мс.
+  При повторе 5b сохраняется исходный срок [PXAT](../db/redis.md).
+- **S3** — в S3 SDK задаются таймаут попытки и политика повторов при HTTP 429 и 5xx.
+  Для 6 (GetObject в feed-api) — 17 мс до первого байта и один повтор через 3 мс.
+  Для 7 (PutObject в content-api) — 1 000 мс и один повтор через 100 мс с тем же ключом.
 
 ### POOL
 
@@ -92,7 +110,8 @@ Istio и приложения, порт 15020 не опрашивается. Т�
 и гистограмма `istio_request_duration_milliseconds_bucket`. Учитываются только исходящие
 из шлюза запросы (`namespace="istio-ingress"`, `reporter="source"`).
 Успех по OpenAPI - HTTP 200. Для задержки нужен тот же код и попадание в стандартный
-бакет 500 мс. Границы бакетов сохранены.
+бакет 500 мс. Prometheus 3.16.0 сохраняет эту границу как `le="500.0"`.
+По ней `s4:fast_success:rate5m` считает быстрые ответы для месячного SLI и обоих окон алерта.
 
 | НФТ из ДЗ1 | SLO и окно | Бюджет ошибок | Ряд и файл правил | Бакет | Алерт | Окна и порог | severity |
 |---|---|---|---|---|---|---|---|
@@ -103,9 +122,38 @@ Istio и приложения, порт 15020 не опрашивается. Т�
 Оба окна должны одновременно показать более 1,44% неуспешных запросов для доступности
 или более 14,4% запросов без своевременного успеха для задержки.
 
+### Хранение за 30 суток
+
+В [monitoring-values-prod.yaml](../infra/platform/monitoring-values-prod.yaml)
+срок хранения увеличен до `retention: 30d` под оба SLO. Если объём достигнет
+`retentionSize: 80GB` раньше, Prometheus начнёт удалять старые блоки до конца окна.
+
+При [максимуме HPA](../deploy/news-feed/values-prod.yaml) получаем
+224 + 6 + 4 + 4 + 4 = 242 пода приложений. С учётом прокси и
+[192 шлюзов](../infra/platform/gateway-values-prod.yaml) это 242 × 2 + 192 = 676 источников.
+Для оценки берём в среднем 500 рядов на источник и ещё 62 000 рядов на платформу
+и правила. Итого 400 000 рядов при интервале 30 с.
+
+За 30 суток при 2 байтах на отсчёт получаем
+400 000 × (30 × 86 400 / 30) × 2 = 69 120 000 000 байт ≈ 64,4 ГиБ.
+С запасом 10% на индекс и служебные данные это 76,032 ГБ, что ниже лимита `80GB`.
+На томе `100Gi` остаётся не менее 20 ГиБ сверх лимита под WAL и временные файлы.
+Это оценка. На стенде нужно сверить среднюю скорость записи
+`rate(prometheus_tsdb_head_samples_appended_total[1h])` с расчётными 13 333 отсчётами/с
+и проверить фактический размер блоков.
+
 ## 6. Локальная проверка
 
+Все блоки запускаются из корня репозитория в Bash 5.2.21. Версии для воспроизведения —
+Helm 4.3.1, kubeconform 0.8.0, Terraform 1.17.3 и yq 3.1.0 (kislyuk)
+из [ДЗ3](3-platform.md#проверки), promtool 3.16.0 в паре с Prometheus.
+Для Kubernetes 1.34 используем схемы 1.34.0, для CRD — `datreeio/CRDs-catalog` (ветка `main`).
+Для загрузки чартов, провайдеров и схем нужен доступ к сети.
+
+### Приложения, Argo CD и манифесты мониторинга
+
 ```bash
+set -euo pipefail
 helm dependency build deploy/news-feed
 
 helm lint deploy/news-feed \
@@ -121,8 +169,6 @@ helm lint deploy/news-feed \
 helm lint deploy/argocd
 
 CRDS=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main
-
-set -o pipefail
 
 helm template news-feed deploy/news-feed \
   -n news-feed \
@@ -143,7 +189,7 @@ kubeconform -strict -summary \
   -schema-location "$CRDS/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
 
 helm template news-feed-argocd deploy/argocd \
-  -n argocd |
+  -n argocd --kube-version 1.34.0 |
 kubeconform -strict -summary \
   -kubernetes-version 1.34.0 \
   -schema-location default \
@@ -154,10 +200,69 @@ kubeconform -strict -summary \
   -schema-location default \
   -schema-location "$CRDS/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
   monitoring/scrape monitoring/rules
+```
 
+### Платформа в dev и prod
+
+Релизы, версии и порядок наложения values взяты из [main.tf](../infra/platform/main.tf).
+Чарт `base` одинаков для обоих окружений. Для `service.loadBalancerIP` подставляем
+тестовый адрес. В каждом окружении проверяем четыре CRD, оператор и экземпляр
+Prometheus, в prod дополнительно сверяем срок хранения, лимит и размер тома.
+
+```bash
+set -euo pipefail
 terraform -chdir=infra/platform init -backend=false
-
 terraform -chdir=infra/platform validate
 
-promtool check rules <(yq '.spec' monitoring/rules/friends-feed.yaml)
+(
+  cd infra/platform
+  out=$(mktemp -d)
+  istio=(--repo https://blob.istio.io/istio-release/charts --version 1.32.1 --kube-version 1.34.0)
+  helm template istio-base base "${istio[@]}" -n istio-system > "$out/base.yaml"
+  for env in dev prod; do
+    pilot=(-f istiod-values.yaml)
+    gateway=(-f gateway-values.yaml)
+    if [[ "$env" == prod ]]; then
+      pilot+=(-f istiod-values-prod.yaml)
+      gateway+=(-f gateway-values-prod.yaml)
+    fi
+    helm template istiod istiod "${istio[@]}" -n istio-system \
+      "${pilot[@]}" > "$out/istiod-$env.yaml"
+    helm template istio-ingress gateway "${istio[@]}" -n istio-ingress \
+      "${gateway[@]}" --set-string service.loadBalancerIP=192.0.2.10 > "$out/gateway-$env.yaml"
+    helm template monitoring kube-prometheus-stack -n monitoring \
+      --repo https://prometheus-community.github.io/helm-charts --version 93.5.0 \
+      --kube-version 1.34.0 --include-crds -f "monitoring-values-$env.yaml" > "$out/monitoring-$env.yaml"
+    yq -r '.kind + " " + .metadata.name' "$out/monitoring-$env.yaml" > "$out/kinds-$env.txt"
+    for crd in prometheuses servicemonitors podmonitors prometheusrules; do
+      grep -Fx "CustomResourceDefinition $crd.monitoring.coreos.com" "$out/kinds-$env.txt"
+    done
+    grep -E '^Deployment .*operator$' "$out/kinds-$env.txt"
+    grep -E '^Prometheus .+' "$out/kinds-$env.txt"
+  done
+  yq -r 'select(.kind == "Prometheus") | .spec |
+    [.retention, .retentionSize, .storage.volumeClaimTemplate.spec.resources.requests.storage] |
+    join(" ")' "$out/monitoring-prod.yaml" | grep -Fx '30d 80GB 100Gi'
+)
 ```
+
+### Правила и тест S4
+
+Извлекаем `spec` из того же PrometheusRule, который доставляет Argo CD.
+[Тест](../tests/friends-feed.test.yaml) лежит вне `monitoring/`, чтобы Argo CD
+не пытался применить его как манифест.
+
+```bash
+set -euo pipefail
+out=$(mktemp -d)
+yq -y '.spec' monitoring/rules/friends-feed.yaml > "$out/friends-feed.rules.yaml"
+cp tests/friends-feed.test.yaml "$out/"
+promtool check rules "$out/friends-feed.rules.yaml"
+promtool test rules "$out/friends-feed.test.yaml"
+```
+
+При постоянных 100 запросах/с первые 15 суток все ответы HTTP 200 попадают в
+`le="500.0"`, следующие 15 суток — ни один. Ожидаем `s4:latency:ratio30d = 0.5`.
+На быстром трафике алерт молчит. Через 5 минут после замедления доля медленных
+ответов за час равна 1/12 ≈ 8,3%. Через 10 минут она достигает 2/12 ≈ 16,7%,
+за последние 5 минут — 100%. Оба окна превышают 14,4%, алерт срабатывает.
